@@ -78,6 +78,14 @@ def test_signal_rejected():
         c.signal("BOGUS")
 
 
+def test_malformed_status_line_raises_control_error():
+    # Garbage where the numeric status code belongs must surface as
+    # TorControlError, not a bare ValueError from int().
+    c = _client_with([b"oops no code here\r\n"])
+    with pytest.raises(TorControlError):
+        c.getinfo("version")
+
+
 def test_data_reply_multiline():
     # 250+ data form terminated by a lone dot.
     reply = b"250+conf=\r\nLine1\r\nLine2\r\n.\r\n250 OK\r\n"

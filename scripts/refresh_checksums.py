@@ -86,14 +86,24 @@ def gpg_verify(sums: bytes, sig: bytes) -> None:
             ["gpg", "--status-fd", "1", "--verify", str(sig_path), str(sums_path)],
             capture_output=True, text=True,
         )
-    out = proc.stdout + proc.stderr
-    # Require a GOODSIG/VALIDSIG from the expected fingerprint. Checking the
-    # return code alone is not enough — a valid signature from the *wrong* key
-    # would also exit 0.
-    if f"VALIDSIG {TOR_SIGNING_FPR}" not in out and TOR_SIGNING_FPR not in out:
-        raise SystemExit(f"GPG verification failed or wrong signer:\n{out}")
-    if "Good signature" not in out and "GOODSIG" not in out:
-        raise SystemExit(f"GPG did not report a good signature:\n{out}")
+    # Require exit 0 *and* a VALIDSIG status line naming the pinned key.
+    # The return code alone is not enough — a valid signature from the *wrong*
+    # key also exits 0 — and substring-matching the fingerprint anywhere in
+    # the output would accept it out of an error message. Tor signs with a
+    # subkey, so the pinned fingerprint may appear as either the signing-key
+    # fingerprint (field after VALIDSIG) or the primary-key fingerprint (last
+    # field of the VALIDSIG line).
+    valid = False
+    for line in proc.stdout.splitlines():
+        parts = line.split()
+        if len(parts) >= 3 and parts[0] == "[GNUPG:]" and parts[1] == "VALIDSIG":
+            if TOR_SIGNING_FPR in (parts[2], parts[-1]):
+                valid = True
+    if proc.returncode != 0 or not valid:
+        raise SystemExit(
+            f"GPG verification failed or wrong signer "
+            f"(exit {proc.returncode}):\n{proc.stdout}{proc.stderr}"
+        )
     print(f"GPG signature OK (signed by {TOR_SIGNING_FPR}).")
 
 
@@ -131,10 +141,14 @@ def parse_sums(sums_text: str, version: str) -> dict[str, str]:
     return found
 
 
-def update_table(version: str, shas: dict[str, str]) -> None:
-    path = Path(__file__).resolve().parent.parent / "src" / "basic_tor" / "tor_checksums.py"
+def update_table(version: str, shas: dict[str, str], path: Path | None = None) -> None:
+    if path is None:
+        path = Path(__file__).resolve().parent.parent / "src" / "basic_tor" / "tor_checksums.py"
     text = path.read_text()
 
+    # Keep the trailing comma: dropping it breaks the dict when the replaced
+    # entry is followed by another version. Use lambda replacements so hash
+    # content is never interpreted as regex escapes.
     block = f'    "{version}": {{\n'
     for plat in PLATFORMS:
         block += f'        "{plat}": "{shas[plat]}",\n'
@@ -142,11 +156,11 @@ def update_table(version: str, shas: dict[str, str]) -> None:
 
     pattern = re.compile(rf'    "{re.escape(version)}":\s*\{{[^}}]*\}},?', re.DOTALL)
     if pattern.search(text):
-        text = pattern.sub(block.rstrip(","), text)
+        text = pattern.sub(lambda _: block, text, count=1)
     else:
         text = re.sub(
             r"(CHECKSUMS:\s*dict\[str,\s*dict\[str,\s*str\]\]\s*=\s*\{)",
-            r"\1\n" + block,
+            lambda m: m.group(1) + "\n" + block,
             text,
             count=1,
         )

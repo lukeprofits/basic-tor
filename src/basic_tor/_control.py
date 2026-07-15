@@ -187,8 +187,8 @@ class TorControlClient:
         code = 0
         while True:
             raw = self._read_line()
-            if len(raw) < 4:
-                raise TorControlError(f"short control reply line: {raw!r}")
+            if len(raw) < 4 or not (raw[:3].isascii() and raw[:3].isdigit()):
+                raise TorControlError(f"malformed control reply line: {raw!r}")
             code = int(raw[:3])
             sep = raw[3:4]
             content = raw[4:]

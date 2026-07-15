@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import tarfile
+from pathlib import Path
 from unittest import mock
 
 import pytest
@@ -63,6 +64,37 @@ def test_platform_key_unsupported_os():
          mock.patch("platform.machine", return_value="mips"):
         with pytest.raises(TorBinaryNotFound):
             _platform_key()
+
+
+def test_unsupported_platform_falls_back_to_system_tor(tmp_path):
+    # On a platform with no Expert Bundle, a tor on PATH must be used rather
+    # than dying in _platform_key() before the fallback is reached.
+    with mock.patch("platform.system", return_value="Linux"), \
+         mock.patch("platform.machine", return_value="aarch64"), \
+         mock.patch("basic_tor.user_data_dir", return_value=str(tmp_path)), \
+         mock.patch("shutil.which", return_value="/usr/bin/tor"):
+        assert basic_tor._find_or_install_tor() == Path("/usr/bin/tor")
+
+
+def test_unsupported_platform_honours_manual_binary(tmp_path):
+    # The manual drop path advertised in the error message must actually win.
+    manual = tmp_path / "bin" / "linux-aarch64" / "tor"
+    manual.parent.mkdir(parents=True)
+    manual.write_bytes(b"#!fake tor")
+    with mock.patch("platform.system", return_value="Linux"), \
+         mock.patch("platform.machine", return_value="aarch64"), \
+         mock.patch("basic_tor.user_data_dir", return_value=str(tmp_path)), \
+         mock.patch("shutil.which", return_value=None):
+        assert basic_tor._find_or_install_tor() == manual
+
+
+def test_unsupported_platform_no_fallback_raises(tmp_path):
+    with mock.patch("platform.system", return_value="Linux"), \
+         mock.patch("platform.machine", return_value="aarch64"), \
+         mock.patch("basic_tor.user_data_dir", return_value=str(tmp_path)), \
+         mock.patch("shutil.which", return_value=None):
+        with pytest.raises(TorBinaryNotFound):
+            basic_tor._find_or_install_tor()
 
 
 # ---------------------------------------------------------------------------
@@ -157,6 +189,9 @@ def test_safe_member_name_ok(name):
 @pytest.mark.parametrize("name", [
     "/etc/passwd", "../escape", "tor/../../x", "\\windows", "",
     "a/b/c/d/e/f/g",  # exceeds depth cap
+    # Windows-style escapes must be refused even when extraction runs the
+    # checks with POSIX path semantics.
+    "C:evil", "C:\\evil", "..\\evil", "tor\\..\\..\\evil",
 ])
 def test_safe_member_name_rejected(name):
     assert _safe_member_name(name) is False

@@ -47,7 +47,7 @@ import sys
 import tarfile
 import threading
 import time
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, NoReturn
 from urllib.parse import urljoin, urlparse
 
@@ -195,7 +195,7 @@ def _raise_use_system_tor(system: str, machine: str, label: str) -> NoReturn:
     dead-ending.
     """
     hint = "sudo apt install tor" if system == "linux" else "install tor via your package manager"
-    manual = Path(user_data_dir(APP_NAME)) / "bin" / f"{system}-{machine}" / _binary_name()
+    manual = _manual_binary_path()
     raise TorBinaryNotFound(
         f"No official Tor Expert Bundle for {label}.\n"
         f"  Supported for auto-download: {', '.join(_SUPPORTED_PLATFORMS)}.\n"
@@ -208,6 +208,17 @@ def _raise_use_system_tor(system: str, machine: str, label: str) -> NoReturn:
 
 def _binary_name() -> str:
     return "tor.exe" if sys.platform == "win32" else "tor"
+
+
+def _manual_binary_path() -> Path:
+    """Drop-in location for platforms with no Expert Bundle.
+
+    Keyed by raw system-machine rather than _platform_key(), which raises on
+    exactly the platforms that need this escape hatch.
+    """
+    system = platform.system().lower()
+    machine = platform.machine().lower()
+    return Path(user_data_dir(APP_NAME)) / "bin" / f"{system}-{machine}" / _binary_name()
 
 
 # ---------------------------------------------------------------------------
@@ -331,6 +342,11 @@ class _PinnedRedirectAdapter(requests.adapters.HTTPAdapter):
             new_req = request.copy()
             new_req.url = next_url
             resp = super().send(new_req, **kwargs)
+        if resp.is_redirect:
+            raise TorBinaryNotFound(
+                f"Gave up after {seen} redirects downloading {request.url!r} "
+                f"(last hop {resp.url!r})."
+            )
         return resp
 
 
@@ -413,13 +429,19 @@ def _expected_sha256() -> str:
 def _safe_member_name(name: str) -> bool:
     if not name or name.startswith(("/", "\\")):
         return False
-    p = Path(name)
-    if p.is_absolute():
-        return False
-    parts = p.parts
-    if not 0 < len(parts) <= _MAX_PATH_DEPTH:
-        return False
-    return all(part != ".." for part in parts)
+    # Validate under both path flavours regardless of the host OS: a member
+    # named "C:evil" or "..\\x" is not absolute and has no ".." part when
+    # parsed as POSIX, but joining it under dest_root on Windows escapes the
+    # extraction directory.
+    for p in (PurePosixPath(name), PureWindowsPath(name)):
+        if p.is_absolute() or p.drive:
+            return False
+        parts = p.parts
+        if not 0 < len(parts) <= _MAX_PATH_DEPTH:
+            return False
+        if any(part == ".." for part in parts):
+            return False
+    return True
 
 
 def _extract_bundle(archive_path: Path, dest_root: Path) -> None:
@@ -563,6 +585,23 @@ def _find_or_install_tor() -> Path:
     system ``tor`` on PATH (the only route on unsupported platforms like
     linux-aarch64); finally auto-download.
     """
+    try:
+        _platform_key()
+    except TorBinaryNotFound:
+        # No Expert Bundle for this platform, so the bundle-shaped paths below
+        # (which embed _platform_key()) can't exist. Honour the two escape
+        # hatches the error message advertises — a manually placed binary,
+        # then a system tor on PATH — before giving up.
+        manual = _manual_binary_path()
+        if manual.exists():
+            _ensure_exec(manual)
+            return manual
+        on_path = shutil.which("tor")
+        if on_path:
+            logger.info("Using system-installed tor at %s", on_path)
+            return Path(on_path)
+        raise
+
     user = _user_binary_path()
     if user.exists():
         _ensure_exec(user)
