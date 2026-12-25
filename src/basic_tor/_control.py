@@ -107,7 +107,15 @@ class TorControlClient:
             raise TorControlError(f"AUTHCHALLENGE rejected: {code} {lines}")
 
         server_hash_hex, server_nonce_hex = self._parse_authchallenge(lines[0])
-        server_nonce = bytes.fromhex(server_nonce_hex)
+        # This reply arrives *before* the server has proven anything, so treat
+        # it as hostile input: bad hex must surface as TorControlError (which
+        # callers handle), not a bare ValueError from fromhex.
+        try:
+            server_nonce = bytes.fromhex(server_nonce_hex)
+        except ValueError:
+            raise TorControlError(
+                f"malformed SERVERNONCE in AUTHCHALLENGE reply: {server_nonce_hex!r}"
+            ) from None
 
         # Authenticate the *server* to us before trusting it: recompute the
         # SERVERHASH ourselves. A process that grabbed the control port but
@@ -179,6 +187,11 @@ class TorControlClient:
         """
         if self._sock is None:
             raise TorControlError("control connection is not open")
+        # The protocol is line-oriented: a CR/LF smuggled inside an argument
+        # would be sent as a second command. No current caller passes
+        # non-constant strings, but enforce it here so none ever can.
+        if "\r" in command or "\n" in command:
+            raise TorControlError(f"control command must be a single line: {command!r}")
         self._sock.sendall(command.encode("utf-8") + b"\r\n")
         return self._read_reply()
 

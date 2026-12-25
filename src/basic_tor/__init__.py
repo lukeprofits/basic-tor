@@ -678,7 +678,6 @@ class TorManager:
         self._data_dir: Path | None = None
         self._process: subprocess.Popen[bytes] | None = None
         self._log_path: Path | None = None
-        self._log_file: Any = None
         self._control_port: int | None = None
         self._cookie_path: Path | None = None
         self._socks_port: int | None = None
@@ -890,29 +889,42 @@ class TorManager:
         if not self._initialised:
             return
         logger.info("Shutting down tor…")
+        shutdown_sent = False
         try:
             with self._control() as ctl:
                 ctl.signal("SHUTDOWN")
+            shutdown_sent = True
         except Exception:
             pass
-        self._terminate_process()
+        self._terminate_process(grace=shutdown_sent)
         self._initialised = False
 
-    def _terminate_process(self) -> None:
+    def _terminate_process(self, grace: bool = True) -> None:
+        # ``grace`` means a clean SHUTDOWN was delivered over the control port,
+        # so waiting for a voluntary exit can succeed. If it wasn't, skip the
+        # dead wait (this runs at atexit) and escalate straight to SIGTERM.
         proc = self._process
         if proc is None:
             return
+        if grace:
+            try:
+                proc.wait(timeout=10)
+                self._process = None
+                return
+            except subprocess.TimeoutExpired:
+                pass
+        if sys.platform == "win32":
+            proc.terminate()
+        else:
+            proc.send_signal(signal.SIGTERM)
         try:
-            proc.wait(timeout=10)
+            proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
-            if sys.platform == "win32":
-                proc.terminate()
-            else:
-                proc.send_signal(signal.SIGTERM)
+            proc.kill()
             try:
                 proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
-                proc.kill()
+                pass
         self._process = None
 
     def _kill_process(self) -> None:

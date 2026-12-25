@@ -124,6 +124,32 @@ def test_safecookie_handshake_verifies_server():
     assert any(s.startswith(b"AUTHENTICATE") for s in c._sock.sent)
 
 
+def test_command_rejects_embedded_crlf():
+    # A CR/LF inside an argument would smuggle a second control command.
+    c = _client_with([b"250 OK\r\n"])
+    with pytest.raises(TorControlError):
+        c.getinfo("version\r\nSIGNAL SHUTDOWN")
+    assert c._sock.sent == []  # nothing hit the wire
+
+
+def test_safecookie_malformed_server_nonce_is_control_error():
+    # Pre-auth replies are untrusted; non-hex SERVERNONCE must surface as
+    # TorControlError, not a bare ValueError from bytes.fromhex.
+    class GarbageServer(FakeSocket):
+        def sendall(self, data: bytes) -> None:
+            self.sent.append(data)
+            if data.decode().startswith("AUTHCHALLENGE"):
+                self._inbox += (
+                    b"250 AUTHCHALLENGE SERVERHASH=" + b"00" * 32 +
+                    b" SERVERNONCE=nothex\r\n"
+                )
+
+    c = TorControlClient(9999, "/nonexistent")
+    c._sock = GarbageServer([])
+    with pytest.raises(TorControlError):
+        c._authenticate(b"\x11" * 32)
+
+
 def test_safecookie_rejects_bad_server_hash():
     cookie = b"\x11" * 32
 
