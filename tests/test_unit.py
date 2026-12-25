@@ -83,6 +83,7 @@ def test_unsupported_platform_honours_manual_binary(tmp_path):
     manual.write_bytes(b"#!fake tor")
     with mock.patch("platform.system", return_value="Linux"), \
          mock.patch("platform.machine", return_value="aarch64"), \
+         mock.patch("basic_tor._binary_name", return_value="tor"), \
          mock.patch("basic_tor.user_data_dir", return_value=str(tmp_path)), \
          mock.patch("shutil.which", return_value=None):
         assert basic_tor._find_or_install_tor() == manual
