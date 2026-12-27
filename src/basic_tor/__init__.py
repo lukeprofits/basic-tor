@@ -115,6 +115,9 @@ _INSTALL_FREE_BYTES = 300 * 1024 * 1024
 # tor's notice log, kept inside the data dir for easy bug reports.
 _TOR_LOG_NAME = "tor.log"
 
+# tor's own settings file, in the data dir. Empty unless you write in it.
+_TORRC_NAME = "torrc"
+
 # ---------------------------------------------------------------------------
 # Exceptions
 # ---------------------------------------------------------------------------
@@ -737,8 +740,17 @@ class TorManager:
 
         socks_spec = f"127.0.0.1:{SOCKS_PORT}" if SOCKS_PORT is not None else "127.0.0.1:auto"
 
+        # Left to itself tor reads the machine's own settings, /etc/tor/torrc or
+        # ~/.torrc: whoever runs an onion service or a relay there would have it
+        # run a second time by this one. It reads this file and no other, which
+        # is empty unless its owner writes in it (bridges, say).
+        torrc = self._data_dir / _TORRC_NAME
+        torrc.touch(mode=0o600, exist_ok=True)
+
         cmd = [
             str(self._binary),
+            "--defaults-torrc", str(torrc),
+            "-f", str(torrc),
             "--DataDirectory", str(self._data_dir),
             "--SocksPort", socks_spec,
             "--ControlPort", "auto",

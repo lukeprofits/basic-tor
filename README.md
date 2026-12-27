@@ -74,6 +74,8 @@ basic_tor.TOR_BUNDLE_VERSION = "15.0.17"  # must be in tor_checksums.py
 
 By default `SOCKS_PORT` is `None`: Tor binds a free port and the returned URL tells you which. That means it can **never** clash with a system Tor (9050) or Tor Browser (9150). Pin it (e.g. `9052`) only if you need a stable port across runs.
 
+Tor reads one settings file, `torrc` in `DATA_DIR`, and it is empty. Yours (`/etc/tor/torrc`, `~/.torrc`) is never read, so an onion service or relay of yours is not started a second time. Where Tor is blocked, put your bridges in that file.
+
 ### Updating the pinned Tor version
 
 The version is pinned in `basic_tor/__init__.py` (`TOR_BUNDLE_VERSION` — a Tor Browser release number, which is how the Tor Project names Expert Bundles; the tor daemon inside has its own version, see `tor_version()`).

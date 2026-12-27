@@ -268,3 +268,28 @@ def test_auto_download_rejects_checksum_mismatch(tmp_path, monkeypatch):
     assert "mismatch" in str(exc.value).lower()
     # Nothing left installed.
     assert not (tmp_path / "install" / "tor" / "tor").exists()
+
+
+def test_the_machines_own_torrc_is_never_read(tmp_path, monkeypatch):
+    """Its owner's onion services and relay were started a second time."""
+    started = []
+
+    class Process:
+        pid = 1
+
+        def __init__(self, cmd, **kwargs):
+            started.append(cmd)
+
+    monkeypatch.setattr(basic_tor.subprocess, "Popen", Process)
+    mgr = basic_tor.TorManager()
+    mgr._binary, mgr._data_dir = tmp_path / "tor" / "tor", tmp_path
+    own = tmp_path / "torrc"
+    own.write_text("Bridge 192.0.2.1:443\n")
+    mgr._launch()
+    (cmd,) = started
+    assert cmd[cmd.index("-f") + 1] == str(own)
+    assert cmd[cmd.index("--defaults-torrc") + 1] == str(own)
+    assert own.read_text() == "Bridge 192.0.2.1:443\n"  # its owner's to write in
+    own.unlink()
+    mgr._launch()
+    assert own.read_text() == ""
