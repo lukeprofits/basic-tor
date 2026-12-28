@@ -136,3 +136,5 @@ If you want to add functionality, open a PR. I'll merge it if it keeps the libra
 MIT for this library. See [LICENSE](LICENSE).
 
 The Tor binary is **not** part of this package — it is downloaded from the Tor Project on first use and covered by its own terms (Tor is 3-clause BSD; the Expert Bundle builds enable GPLv3-licensed components, and the binary reports itself as GPLv3). `basic-tor` never bundles or redistributes it.
+**If an address has gone.** The Tor bundle is fetched from where its project publishes it, and what comes is taken only if its hash is the one in this package. Should those addresses close one day, set `BASIC_TOR_FROM` to any https address that has the same file.
+

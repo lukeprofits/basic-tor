@@ -39,6 +39,7 @@ import logging
 import os
 import platform
 import re
+import secrets
 import shutil
 import signal
 import stat
@@ -288,7 +289,9 @@ def _candidate_urls() -> list[str]:
             f"{TOR_BUNDLE_VERSION!r}. Expected something like '15.0.17' or '16.0a8'."
         )
     name = _archive_name()
+    said = os.environ.get("BASIC_TOR_FROM")
     return [
+        *([said] if said else []),
         f"{_DIST_BASE}/{TOR_BUNDLE_VERSION}/{name}",
         f"{_ARCHIVE_BASE}/{TOR_BUNDLE_VERSION}/{name}",
     ]
@@ -305,6 +308,8 @@ def _check_redirect_origin(final_url: str) -> None:
             f"Refusing non-HTTPS download URL {final_url!r}."
         )
     host = (parsed.hostname or "").lower()
+    if host and host == (urlparse(os.environ.get('BASIC_TOR_FROM', "")).hostname or "").lower():
+        return  # its owner said so, and the hash decides what is taken
     for allowed in _ALLOWED_DOWNLOAD_HOSTS:
         if host == allowed or host.endswith("." + allowed):
             return
@@ -353,6 +358,19 @@ class _PinnedRedirectAdapter(requests.adapters.HTTPAdapter):
         return resp
 
 
+#: However slowly it comes, a download is given up on after this long
+_LONGEST_DOWNLOAD_S = 3600.0
+
+
+def _on_path(name: str) -> str | None:
+    """A system-installed ``name``. Not one in the current folder: Windows looks there
+    before anywhere else, and that may be where downloads go."""
+    found = shutil.which(name)
+    if found is None or Path(found).resolve().parent == Path.cwd().resolve():
+        return None
+    return found
+
+
 def _download_session() -> requests.Session:
     try:
         from urllib3.util.retry import Retry
@@ -385,6 +403,7 @@ def _download(url: str, dest: Path, timeout: int = _DOWNLOAD_TIMEOUT) -> str:
     received = 0
     last_pct = -1
     dest.parent.mkdir(parents=True, exist_ok=True)
+    began = time.monotonic()
     with _download_session() as session, session.get(url, stream=True, timeout=timeout) as r:
         _check_redirect_origin(r.url)
         r.raise_for_status()
@@ -393,6 +412,10 @@ def _download(url: str, dest: Path, timeout: int = _DOWNLOAD_TIMEOUT) -> str:
             for chunk in r.iter_content(chunk_size=1 << 16):
                 if not chunk:
                     continue
+                if time.monotonic() - began > _LONGEST_DOWNLOAD_S:
+                    raise requests.Timeout(
+                        f"{url} was still coming after {_LONGEST_DOWNLOAD_S:.0f} s"
+                    )
                 received += len(chunk)
                 if received > _MAX_DOWNLOAD_BYTES:
                     raise TorBinaryNotFound(
@@ -407,6 +430,8 @@ def _download(url: str, dest: Path, timeout: int = _DOWNLOAD_TIMEOUT) -> str:
                     if pct >= last_pct + 10:
                         logger.info("  %3d%%  (%d / %d bytes)", pct, received, total)
                         last_pct = pct
+            fh.flush()
+            os.fsync(fh.fileno())
     return hasher.hexdigest().lower()
 
 
@@ -521,14 +546,27 @@ def _write_provenance(root: Path, url: str, sha256_hex: str) -> None:
         pass
 
 
+def _sweep(folder: Path) -> None:
+    """What a download that was killed left there more than a day ago."""
+    for left in folder.glob("*.partial"):
+        try:
+            if time.time() - left.stat().st_mtime > 86400:
+                left.unlink()
+        except OSError:
+            pass
+
+
 def _auto_download_tor(root: Path) -> None:
     urls = _candidate_urls()
     expected = _expected_sha256()
     _check_disk_space(root.parent)
 
-    root.mkdir(parents=True, exist_ok=True)
-    archive_tmp = root / (_archive_name() + ".partial")
-    archive_tmp.unlink(missing_ok=True)
+    root.parent.mkdir(parents=True, exist_ok=True)
+    _sweep(root.parent)
+    # names of its own: with one name for all, a second program fetching at the same
+    # moment had its bytes unpacked under the first one's checked hash
+    mine = secrets.token_hex(6)
+    archive_tmp = root.parent / f"{_archive_name()}.{mine}.partial"
 
     used_url = ""
     last_exc: Exception | None = None
@@ -551,14 +589,14 @@ def _auto_download_tor(root: Path) -> None:
     else:
         raise TorBinaryNotFound(
             f"Failed to download Tor bundle {TOR_BUNDLE_VERSION} for {_platform_key()} "
-            f"from any mirror ({', '.join(_ALLOWED_DOWNLOAD_HOSTS)}): {last_exc}"
+            f"from any mirror ({', '.join(_ALLOWED_DOWNLOAD_HOSTS)}): {last_exc}. Set "
+            f"BASIC_TOR_FROM to an https address that has {_archive_name()} (SHA-256 "
+            f"{expected})"
         ) from last_exc
 
     # Extract into a sibling staging dir, then atomic-rename the tree into place
     # so an interrupted extract never leaves a half-populated install.
-    staging = root.parent / (root.name + ".staging")
-    if staging.exists():
-        shutil.rmtree(staging, ignore_errors=True)
+    staging = root.parent / f"{root.name}.{mine}.staging"
     try:
         _extract_bundle(archive_tmp, staging)
         binary = staging / "tor" / _binary_name()
@@ -599,7 +637,7 @@ def _find_or_install_tor() -> Path:
         if manual.exists():
             _ensure_exec(manual)
             return manual
-        on_path = shutil.which("tor")
+        on_path = _on_path("tor")
         if on_path:
             logger.info("Using system-installed tor at %s", on_path)
             return Path(on_path)
@@ -615,7 +653,7 @@ def _find_or_install_tor() -> Path:
         _ensure_exec(bundled)
         return bundled
 
-    on_path = shutil.which("tor")
+    on_path = _on_path("tor")
     if on_path:
         logger.info("Using system-installed tor at %s", on_path)
         return Path(on_path)
