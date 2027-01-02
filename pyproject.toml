@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "basic-tor"
-version = "0.1.1"
+version = "0.1.2"
 description = "An intentionally tiny Tor library for Python. Auto-manages the official Tor binary and exposes a local SOCKS proxy."
 readme = "README.md"
 license = { file = "LICENSE" }

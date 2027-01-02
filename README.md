@@ -69,7 +69,7 @@ import basic_tor
 basic_tor.SOCKS_PORT = 9052            # default None = Tor picks a free port
 basic_tor.DATA_DIR = "/mnt/data/tor"   # default: platformdirs user data dir
 basic_tor.BOOTSTRAP_TIMEOUT = 180.0    # seconds to wait for bootstrap
-basic_tor.TOR_BUNDLE_VERSION = "15.0.17"  # must be in tor_checksums.py
+basic_tor.TOR_BUNDLE_VERSION = "16.0.4"  # must be in tor_checksums.py
 ```
 
 By default `SOCKS_PORT` is `None`: Tor binds a free port and the returned URL tells you which. That means it can **never** clash with a system Tor (9050) or Tor Browser (9150). Pin it (e.g. `9052`) only if you need a stable port across runs.
@@ -101,7 +101,7 @@ REQUESTS_CA_BUNDLE=/etc/ssl/corp-ca.pem \
 python your_script.py
 ```
 
-**Unsupported platform (e.g. Linux ARM64 / Raspberry Pi).** The Tor Project publishes Expert Bundles for `linux-x86_64`, `macos-x86_64`, `macos-aarch64`, and `windows-x86_64` only. On anything else, install a system Tor (`sudo apt install tor`) — `basic-tor` automatically uses a `tor` binary found on your `PATH` when no bundle is available.
+**Unsupported platform (e.g. a 32-bit Raspberry Pi).** Tor is downloaded on `linux-x86_64`, `linux-aarch64`, `macos-x86_64`, `macos-aarch64`, and `windows-x86_64`. On anything else, install a system Tor (`sudo apt install tor`) — `basic-tor` automatically uses a `tor` binary found on your `PATH` when no bundle is available.
 
 **Bootstrap stuck below 100%.** Your network may block Tor (some countries and corporate firewalls do). Check the log at `<data_dir>/tor.log`. Bridge/pluggable-transport configuration is not built in yet — the transport binaries ship in the bundle, so a PR wiring them up is welcome.
 

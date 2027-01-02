@@ -17,22 +17,23 @@ _spec.loader.exec_module(refresh)  # type: ignore[union-attr]
 
 
 SAMPLE_SUMS = """\
-2592f79bd726d978a2253815e3d0dcbd45e767a473c28aeebe49754e9626dc35  tor-expert-bundle-linux-i686-15.0.17.tar.gz
-4621e1573dbd6d5d6f4bb4121b37652a8b7204ae5abea600fb6b9e05e5695696  tor-expert-bundle-linux-x86_64-15.0.17.tar.gz
-c99cf6f69740a443c7fffaf598ceb0952b3914041507c8afe11bed84a3333eb1  tor-expert-bundle-macos-aarch64-15.0.17.tar.gz
-95243f76bcf05d6179d017c3f3e4ece7b53cc58dff1ba617b03a2fe2c8298b5b  tor-expert-bundle-macos-x86_64-15.0.17.tar.gz
-5f91e9426bf641dfe539dc28029088c72bed0b1d8f1c79104a0f89273cb3ebe1  tor-expert-bundle-windows-x86_64-15.0.17.tar.gz
+2592f79bd726d978a2253815e3d0dcbd45e767a473c28aeebe49754e9626dc35  tor-expert-bundle-windows-i686-16.0.4.tar.gz
+a5ac5838df392c793e98170ff86b4de01d85e9ac11a6471e5c8b6b60c83fc6c7  tor-expert-bundle-linux-x86_64-16.0.4.tar.gz
+e0d3c391e5e94a9052e2a88c3d37548923b6f4a1b6011645d399a0ee7932ce98  tor-expert-bundle-linux-aarch64-16.0.4.tar.gz
+ef8d2b4e251b4649816caccac4b1006c0b44aa1d61ee7f08f3e10bb7724a6fd0  tor-expert-bundle-macos-x86_64-16.0.4.tar.gz
+cad68d130daeaa24a10a6dd3c42174f5c20cbc0a91e84a9e0a88422fafebf0c8  tor-expert-bundle-macos-aarch64-16.0.4.tar.gz
+a604c095282582fb7a466a47c945715f0ea148cbe8bbfe71a070970c702dbbd9  tor-expert-bundle-windows-x86_64-16.0.4.tar.gz
 deadbeef  some-other-file.txt
 """
 
 
 def test_parse_sums_picks_supported_platforms():
-    shas = refresh.parse_sums(SAMPLE_SUMS, "15.0.17")
+    shas = refresh.parse_sums(SAMPLE_SUMS, "16.0.4")
     assert set(shas) == set(refresh.PLATFORMS)
     assert shas["linux-x86_64"] == \
-        "4621e1573dbd6d5d6f4bb4121b37652a8b7204ae5abea600fb6b9e05e5695696"
+        "a5ac5838df392c793e98170ff86b4de01d85e9ac11a6471e5c8b6b60c83fc6c7"
     assert shas["macos-aarch64"] == \
-        "c99cf6f69740a443c7fffaf598ceb0952b3914041507c8afe11bed84a3333eb1"
+        "cad68d130daeaa24a10a6dd3c42174f5c20cbc0a91e84a9e0a88422fafebf0c8"
 
 
 def test_parse_sums_missing_platform_raises():
@@ -40,7 +41,7 @@ def test_parse_sums_missing_platform_raises():
         ln for ln in SAMPLE_SUMS.splitlines() if "macos-aarch64" not in ln
     )
     with pytest.raises(SystemExit):
-        refresh.parse_sums(partial, "15.0.17")
+        refresh.parse_sums(partial, "16.0.4")
 
 
 def _fake_gpg_env(monkeypatch, returncode: int, stdout: str, stderr: str = ""):
@@ -132,11 +133,11 @@ def test_update_table_inserts_new_version(tmp_path):
 
 
 def test_parse_sums_reproduces_committed_table():
-    # The parser over the committed 15.0.17 sums must reproduce exactly what is
+    # The parser over the committed 16.0.4 sums must reproduce exactly what is
     # already baked into tor_checksums.py — the "no manual updates" guarantee.
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
     from basic_tor import tor_checksums
 
-    shas = refresh.parse_sums(SAMPLE_SUMS, "15.0.17")
-    assert shas == tor_checksums.CHECKSUMS["15.0.17"]
+    shas = refresh.parse_sums(SAMPLE_SUMS, "16.0.4")
+    assert shas == tor_checksums.CHECKSUMS["16.0.4"]

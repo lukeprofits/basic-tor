@@ -77,7 +77,7 @@ APP_NAME = "basic_tor"
 # Pinned Tor Browser release that names the Expert Bundle archive. The tor
 # *daemon* inside has its own version (0.4.x); read that at runtime via
 # tor_version(). To bump: change this, run scripts/refresh_checksums.py, commit.
-TOR_BUNDLE_VERSION = "15.0.17"
+TOR_BUNDLE_VERSION = "16.0.4"
 
 # Official Tor distribution. dist prunes old releases within weeks of a new
 # stable; archive keeps everything. We try dist first, then fall back to
@@ -165,7 +165,9 @@ def _base_dir() -> Path:
 # Platform keys match the Tor Expert Bundle archive naming exactly
 # (tor-expert-bundle-<key>-<version>.tar.gz), so there is no amd64/x86_64
 # translation layer to get wrong.
-_SUPPORTED_PLATFORMS = ("linux-x86_64", "macos-x86_64", "macos-aarch64", "windows-x86_64")
+_SUPPORTED_PLATFORMS = (
+    "linux-x86_64", "linux-aarch64", "macos-x86_64", "macos-aarch64", "windows-x86_64",
+)
 
 
 def _platform_key() -> str:
@@ -176,8 +178,7 @@ def _platform_key() -> str:
         if machine in ("x86_64", "amd64"):
             return "linux-x86_64"
         if machine in ("aarch64", "arm64"):
-            # The Tor Project does not publish a linux-aarch64 Expert Bundle.
-            _raise_use_system_tor(system, machine, "linux ARM64")
+            return "linux-aarch64"  # published since Tor Browser 16
         _raise_use_system_tor(system, machine, f"linux/{machine}")
     if system == "darwin":
         if machine in ("arm64", "aarch64"):
@@ -624,7 +625,7 @@ def _find_or_install_tor() -> Path:
     A pre-placed binary in user_data_dir wins so air-gapped/pre-vetted installs
     are honoured; a wheel-bundled tree wins next (PyInstaller/Briefcase); then a
     system ``tor`` on PATH (the only route on unsupported platforms like
-    linux-aarch64); finally auto-download.
+    linux-riscv64); finally auto-download.
     """
     try:
         _platform_key()

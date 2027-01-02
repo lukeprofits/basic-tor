@@ -24,6 +24,13 @@ To populate a new version: ``python scripts/refresh_checksums.py <version>``
 #
 # {bundle_version: {platform_key: sha256_hex}}
 CHECKSUMS: dict[str, dict[str, str]] = {
+    "16.0.4": {
+        "linux-x86_64": "a5ac5838df392c793e98170ff86b4de01d85e9ac11a6471e5c8b6b60c83fc6c7",
+        "linux-aarch64": "e0d3c391e5e94a9052e2a88c3d37548923b6f4a1b6011645d399a0ee7932ce98",
+        "macos-x86_64": "ef8d2b4e251b4649816caccac4b1006c0b44aa1d61ee7f08f3e10bb7724a6fd0",
+        "macos-aarch64": "cad68d130daeaa24a10a6dd3c42174f5c20cbc0a91e84a9e0a88422fafebf0c8",
+        "windows-x86_64": "a604c095282582fb7a466a47c945715f0ea148cbe8bbfe71a070970c702dbbd9",
+    },
     "15.0.17": {
         "linux-x86_64":  "4621e1573dbd6d5d6f4bb4121b37652a8b7204ae5abea600fb6b9e05e5695696",
         "macos-x86_64":  "95243f76bcf05d6179d017c3f3e4ece7b53cc58dff1ba617b03a2fe2c8298b5b",

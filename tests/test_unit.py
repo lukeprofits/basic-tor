@@ -37,6 +37,8 @@ from basic_tor import (
     [
         ("Linux", "x86_64", "linux-x86_64"),
         ("Linux", "amd64", "linux-x86_64"),
+        ("Linux", "aarch64", "linux-aarch64"),
+        ("Linux", "arm64", "linux-aarch64"),
         ("Darwin", "arm64", "macos-aarch64"),
         ("Darwin", "aarch64", "macos-aarch64"),
         ("Darwin", "x86_64", "macos-x86_64"),
@@ -49,11 +51,11 @@ def test_platform_key_supported(system, machine, expected):
         assert _platform_key() == expected
 
 
-def test_platform_key_linux_aarch64_points_at_system_tor():
-    # Tor ships no linux-aarch64 Expert Bundle; the error must steer users to a
+def test_platform_key_linux_riscv64_points_at_system_tor():
+    # Tor ships no linux-riscv64 Expert Bundle; the error must steer users to a
     # system tor rather than dead-ending.
     with mock.patch("platform.system", return_value="Linux"), \
-         mock.patch("platform.machine", return_value="aarch64"):
+         mock.patch("platform.machine", return_value="riscv64"):
         with pytest.raises(TorBinaryNotFound) as exc:
             _platform_key()
     assert "apt install tor" in str(exc.value) or "PATH" in str(exc.value)
@@ -70,7 +72,7 @@ def test_unsupported_platform_falls_back_to_system_tor(tmp_path):
     # On a platform with no Expert Bundle, a tor on PATH must be used rather
     # than dying in _platform_key() before the fallback is reached.
     with mock.patch("platform.system", return_value="Linux"), \
-         mock.patch("platform.machine", return_value="aarch64"), \
+         mock.patch("platform.machine", return_value="riscv64"), \
          mock.patch("basic_tor.user_data_dir", return_value=str(tmp_path)), \
          mock.patch("shutil.which", return_value="/usr/bin/tor"):
         assert basic_tor._find_or_install_tor() == Path("/usr/bin/tor")
@@ -78,11 +80,11 @@ def test_unsupported_platform_falls_back_to_system_tor(tmp_path):
 
 def test_unsupported_platform_honours_manual_binary(tmp_path):
     # The manual drop path advertised in the error message must actually win.
-    manual = tmp_path / "bin" / "linux-aarch64" / "tor"
+    manual = tmp_path / "bin" / "linux-riscv64" / "tor"
     manual.parent.mkdir(parents=True)
     manual.write_bytes(b"#!fake tor")
     with mock.patch("platform.system", return_value="Linux"), \
-         mock.patch("platform.machine", return_value="aarch64"), \
+         mock.patch("platform.machine", return_value="riscv64"), \
          mock.patch("basic_tor._binary_name", return_value="tor"), \
          mock.patch("basic_tor.user_data_dir", return_value=str(tmp_path)), \
          mock.patch("shutil.which", return_value=None):
@@ -91,7 +93,7 @@ def test_unsupported_platform_honours_manual_binary(tmp_path):
 
 def test_unsupported_platform_no_fallback_raises(tmp_path):
     with mock.patch("platform.system", return_value="Linux"), \
-         mock.patch("platform.machine", return_value="aarch64"), \
+         mock.patch("platform.machine", return_value="riscv64"), \
          mock.patch("basic_tor.user_data_dir", return_value=str(tmp_path)), \
          mock.patch("shutil.which", return_value=None):
         with pytest.raises(TorBinaryNotFound):
